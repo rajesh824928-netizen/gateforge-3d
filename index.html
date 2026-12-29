@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GateForge 3D — Parametric Metal Gate Viewer & CNC Exporter</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <h1>GateForge <span>3D</span></h1>
+          <p class="brand-sub">Parametric Perforated Metal Gate &amp; CNC Studio</p>
+        </div>
+      </div>
+
+      <div class="gate-chips" id="gateChips">
+        <span class="chip"><b>G1</b> 4'6"×7'0" · 1p</span>
+        <span class="chip"><b>G2</b> 10'6"×7'6" · 4p Bi-Fold</span>
+        <span class="chip"><b>G3</b> 10'6"×7'6" · 4p Bi-Fold</span>
+      </div>
+
+      <div class="top-actions">
+        <div class="unit-toggle" role="group" aria-label="Units">
+          <button data-unit="both" class="active" title="Show both ft'in&quot; and mm">Both</button>
+          <button data-unit="ftin" title="Feet &amp; Inches">ft'in"</button>
+          <button data-unit="mm" title="Millimeters">mm</button>
+        </div>
+        <button class="btn btn-ghost" id="btnSaveJson" title="Save design JSON">Save</button>
+        <button class="btn btn-ghost" id="btnLoadJson" title="Load design JSON">Load</button>
+        <input type="file" id="jsonFileInput" accept=".json" hidden />
+        <button class="btn btn-ghost" id="btnSnapshot" title="Download PNG mockup screenshot">PNG</button>
+        <button class="btn btn-primary" id="btnQuickDxf" title="Export master 1:1 mm CNC DXF">Export DXF</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Control Sidebar -->
+      <aside class="sidebar">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="pattern">Pattern</button>
+          <button class="tab" data-tab="gates">Gates</button>
+          <button class="tab" data-tab="finish">Finish</button>
+          <button class="tab" data-tab="export">CNC / CAD</button>
+        </nav>
+
+        <div class="tab-panels">
+          <!-- TAB 1: PATTERN & IDEA/IMAGE -->
+          <section class="tab-panel active" id="tab-pattern">
+            <div class="card">
+              <div class="card-title">Describe Your Gate Idea</div>
+              <div class="idea-row">
+                <input type="text" id="ideaInput" placeholder="e.g. deer forest bold holes rust..." />
+                <button class="btn btn-accent" id="btnApplyIdea">Apply</button>
+              </div>
+              <p class="hint">Try: <em>"tropical palms large holes"</em>, <em>"privacy bottom waves hex"</em>, <em>"mountain matte black"</em>, <em>"modern jali fine"</em></p>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <span class="card-title">Pattern Source</span>
+                <div class="seg-mini">
+                  <button id="srcPresetBtn" class="active">Presets</button>
+                  <button id="srcImageBtn">Image</button>
+                </div>
+              </div>
+
+              <div id="presetPicker">
+                <div class="preset-grid" id="presetGrid"></div>
+                <div class="row-between mt-8">
+                  <label class="inline-label">Variation Seed</label>
+                  <button class="btn btn-xs" id="btnShuffleSeed">Shuffle Trees / Pattern</button>
+                </div>
+              </div>
+
+              <div id="imagePicker" hidden>
+                <div class="dropzone" id="imageDropzone">
+                  <input type="file" id="imageFileInput" accept="image/*,.svg" hidden />
+                  <div class="dz-title">Drop Image / Sketch Here</div>
+                  <div class="dz-sub">PNG, JPG, WebP, or SVG — auto-converts to halftone punch pattern</div>
+                  <button class="btn btn-xs mt-8" id="btnBrowseImage" type="button">Browse Image</button>
+                </div>
+                <div class="control-grid mt-8">
+                  <label>Fit Mode
+                    <select id="imgFit">
+                      <option value="cover">Cover (fill facade)</option>
+                      <option value="contain">Contain (show all)</option>
+                      <option value="stretch">Stretch</option>
+                    </select>
+                  </label>
+                  <label>Zoom <span id="val-imgScale">1.00×</span>
+                    <input type="range" id="imgScale" min="0.5" max="2.5" step="0.05" value="1.0" />
+                  </label>
+                  <label>Pan X <span id="val-imgOffsetX">0%</span>
+                    <input type="range" id="imgOffsetX" min="-100" max="100" step="2" value="0" />
+                  </label>
+                  <label>Pan Y <span id="val-imgOffsetY">0%</span>
+                    <input type="range" id="imgOffsetY" min="-100" max="100" step="2" value="0" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="source-preview-wrap mt-8">
+                <canvas id="sourcePreview" width="320" height="96"></canvas>
+                <div class="preview-caption">Source Map (dark = bigger holes, piers shown as dashed lines)</div>
+              </div>
+              <div class="row-between mt-6">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkContinuous" checked /> Continuous across all 3 gates
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkInvert" /> Invert
+                </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Punch Hole Geometry</div>
+              <div class="control-grid">
+                <label>Hole Shape
+                  <select id="holeShape">
+                    <option value="circle">Circle (Ref)</option>
+                    <option value="square">Square</option>
+                    <option value="diamond">Diamond</option>
+                    <option value="hex">Hexagon</option>
+                    <option value="slot">Vertical Slot</option>
+                  </select>
+                </label>
+                <label>Grid Layout
+                  <select id="gridType">
+                    <option value="square">Square Matrix</option>
+                    <option value="staggered">Staggered (Hex)</option>
+                    <option value="brick">Brick Offset</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="slider-block">
+                <div class="slider-head"><span>Pitch (center-to-center)</span><b id="val-pitch">46 mm</b></div>
+                <input type="range" id="pitch" min="24" max="90" step="1" value="46" />
+              </div>
+
+              <div class="row-between mt-8">
+                <span class="hint-inline" style="font-weight:600;color:#cbd5e1;">Cutout Size Mode</span>
+                <div class="seg-mini">
+                  <button id="size3Btn" class="active" type="button">3 Fixed Sizes</button>
+                  <button id="sizeSmoothBtn" type="button">Smooth</button>
+                </div>
+              </div>
+
+              <div id="threeSizesPanel">
+                <div class="slider-block">
+                  <div class="slider-head"><span>Size 1 — Small (Sky / Solid)</span><b id="val-holeSize1">12 mm</b></div>
+                  <input type="range" id="holeSize1" min="0" max="24" step="1" value="12" />
+                </div>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Size 2 — Medium (Back Trees)</span><b id="val-holeSize2">24 mm</b></div>
+                  <input type="range" id="holeSize2" min="10" max="36" step="1" value="24" />
+                </div>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Size 3 — Large (Hero &amp; Elephant)</span><b id="val-holeSize3">36 mm</b></div>
+                  <input type="range" id="holeSize3" min="18" max="60" step="1" value="36" />
+                </div>
+              </div>
+
+              <div id="smoothSizesPanel" hidden>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Min Hole Diameter (sky/solid)</span><b id="val-minHoleDia">11 mm</b></div>
+                  <input type="range" id="minHoleDia" min="0" max="30" step="0.5" value="11" />
+                </div>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Max Hole Diameter (motif)</span><b id="val-maxHoleDia">38 mm</b></div>
+                  <input type="range" id="maxHoleDia" min="12" max="76" step="0.5" value="38" />
+                </div>
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Contrast</span><b id="val-contrast">1.00</b></div>
+                <input type="range" id="contrast" min="0.5" max="2.5" step="0.05" value="1.0" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Tone Curve (Gamma)</span><b id="val-gamma">1.00</b></div>
+                <input type="range" id="gamma" min="0.4" max="2.4" step="0.05" value="1.0" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Solid Side Border (each panel)</span><b id="val-borderSide">38 mm</b></div>
+                <input type="range" id="borderSide" min="15" max="120" step="1" value="38" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Solid Top/Bottom Border</span><b id="val-borderTopBottom">38 mm</b></div>
+                <input type="range" id="borderTopBottom" min="15" max="120" step="1" value="38" />
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: GATES, THICKNESS & PIERS -->
+          <section class="tab-panel" id="tab-gates">
+            <div class="card">
+              <div class="card-title">Metal Sheet Thickness</div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Sheet Thickness</span><b id="val-thickness">3.0 mm</b></div>
+                <input type="range" id="thickness" min="1.5" max="10" step="0.5" value="3" />
+              </div>
+              <div class="quick-pills" id="thicknessPills">
+                <button data-t="1.5">1.5mm</button>
+                <button data-t="2">2mm</button>
+                <button data-t="3" class="active">3mm</button>
+                <button data-t="4">4mm</button>
+                <button data-t="5">5mm</button>
+                <button data-t="6">6mm</button>
+                <button data-t="8">8mm</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Gate 1 — Pedestrian (4'6" Opening)</div>
+              <label class="block-label mb-8">Panel Split &amp; Hinge Style
+                <select id="g1Config">
+                  <option value="asym_opposing">3'0" + 1'6" — Opposite Hinges (Best)</option>
+                  <option value="equal_bifold_left">2'3" + 2'3" — Equal Bi-Fold Left</option>
+                  <option value="equal_double_swing">2'3" + 2'3" — Equal Double Swing</option>
+                  <option value="asym_bifold_left">3'0" + 1'6" — Both Hinged Left (Bi-Fold)</option>
+                  <option value="single">Single 4'6" Leaf (1 Panel)</option>
+                </select>
+              </label>
+              <div class="slider-block">
+                <div class="slider-head"><span>Width</span><b id="val-g1Width">4'6" (1372 mm)</b></div>
+                <input type="range" id="g1Width" min="762" max="1829" step="12.7" value="1371.6" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Height</span><b id="val-g1Height">7'0" (2134 mm)</b></div>
+                <input type="range" id="g1Height" min="1524" max="2743" step="12.7" value="2133.6" />
+              </div>
+              <div class="row-between mt-6">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkG1AlignTop" checked /> Align top flush with Gate 2
+                </label>
+              </div>
+              <div class="slider-block" id="g1StepBlock">
+                <div class="slider-head"><span>Step Elevation</span><b id="val-g1StepOffset">6" (152 mm)</b></div>
+                <input type="range" id="g1StepOffset" min="0" max="600" step="10" value="152.4" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Gate 2 — Main Bi-Fold (4 Panels)</div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Total Opening Width</span><b id="val-g2Width">10'6" (3200 mm)</b></div>
+                <input type="range" id="g2Width" min="1829" max="4877" step="12.7" value="3200.4" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Height</span><b id="val-g2Height">7'6" (2286 mm)</b></div>
+                <input type="range" id="g2Height" min="1524" max="3048" step="12.7" value="2286" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title-row">
+                <span class="card-title">Gate 3 — Second Bi-Fold (4 Panels)</span>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkG3MatchG2" checked /> Same as Gate 2
+                </label>
+              </div>
+              <div id="g3CustomSliders" hidden>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Total Opening Width</span><b id="val-g3Width">10'6" (3200 mm)</b></div>
+                  <input type="range" id="g3Width" min="1829" max="4877" step="12.7" value="3200.4" />
+                </div>
+                <div class="slider-block">
+                  <div class="slider-head"><span>Height</span><b id="val-g3Height">7'6" (2286 mm)</b></div>
+                  <input type="range" id="g3Height" min="1524" max="3048" step="12.7" value="2286" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Piers, Clearances &amp; Frame</div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Pier 1 (G1 ↔ G2)</span><b id="val-pier1Width">300 mm</b></div>
+                <input type="range" id="pier1Width" min="100" max="900" step="25" value="300" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Pier 2 (G2 ↔ G3)</span><b id="val-pier2Width">300 mm</b></div>
+                <input type="range" id="pier2Width" min="100" max="900" step="25" value="300" />
+              </div>
+              <div class="control-grid mt-6">
+                <label>Jamb Gap (mm)
+                  <input type="number" id="frameGap" min="2" max="40" step="1" value="8" />
+                </label>
+                <label>Fold Hinge Gap (mm)
+                  <input type="number" id="hingeGap" min="2" max="20" step="1" value="4" />
+                </label>
+                <label>Center Gap (mm)
+                  <input type="number" id="centerGap" min="2" max="25" step="1" value="6" />
+                </label>
+                <label>Bottom Gap (mm)
+                  <input type="number" id="bottomGap" min="5" max="60" step="1" value="15" />
+                </label>
+              </div>
+              <div class="row-between mt-8">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkShowFrame" checked /> Box-tube back frame
+                </label>
+                <span class="hint-inline">35×35 RHS</span>
+              </div>
+              <div class="slider-block mt-6">
+                <div class="slider-head"><span>Frame Tube Width</span><b id="val-frameTubeWidth">35 mm</b></div>
+                <input type="range" id="frameTubeWidth" min="20" max="75" step="5" value="35" />
+              </div>
+              <label class="mt-6 block-label">Wall Nameplate Text
+                <input type="text" id="nameplateText" value="Driya Agam" />
+              </label>
+            </div>
+          </section>
+
+          <!-- TAB 3: FINISH, SUN & MOTION -->
+          <section class="tab-panel" id="tab-finish">
+            <div class="card">
+              <div class="card-title">Metal Material &amp; Finish</div>
+              <div class="material-grid" id="materialGrid"></div>
+              <div class="row-between mt-8">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkCustomColor" /> Custom Powder-Coat Color
+                </label>
+                <input type="color" id="customColor" value="#a3482e" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Bi-Fold Motion &amp; Sunlight</div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Open / Fold Gates</span><b id="val-foldPctSide">0%</b></div>
+                <input type="range" id="foldPctSide" min="0" max="100" step="1" value="0" />
+              </div>
+              <div class="row-between mt-6">
+                <button class="btn btn-xs" id="btnPlayFold">Animate Fold</button>
+                <button class="btn btn-xs" id="btnResetFold">Close All</button>
+              </div>
+              <div class="slider-block mt-8">
+                <div class="slider-head"><span>Sun Angle (Azimuth)</span><b id="val-sunAzimuth">28°</b></div>
+                <input type="range" id="sunAzimuth" min="-75" max="75" step="1" value="28" />
+              </div>
+              <div class="slider-block">
+                <div class="slider-head"><span>Sun Height (Elevation)</span><b id="val-sunElevation">34°</b></div>
+                <input type="range" id="sunElevation" min="10" max="80" step="1" value="34" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Environment</div>
+              <div class="row-between">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkArchContext" checked /> Concrete piers, steps &amp; ramp
+                </label>
+              </div>
+              <div class="row-between mt-6">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="chkDarkStudio" /> Dark studio backdrop
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: CNC CHECKS & CAD EXPORT -->
+          <section class="tab-panel" id="tab-export">
+            <div class="card">
+              <div class="card-title">CNC Manufacturability Audit</div>
+              <div id="cncAuditStats" class="audit-grid"></div>
+              <div id="cncWarnings" class="warnings-list mt-8"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Master CAD Exports (1:1 mm)</div>
+              <p class="hint mb-8">AutoCAD R12 DXF with clean layers: <code class="ly-red">OUTER_CUT</code>, <code class="ly-blue">INNER_CUTS</code>, <code class="ly-green">FRAME_REF</code>, <code class="ly-cyan">HINGE_REF</code>, <code>INFO_TEXT</code>.</p>
+              <div class="export-stack">
+                <button class="btn btn-primary w-full" id="btnExportMasterFacade">Download Master DXF (Facade Layout)</button>
+                <button class="btn btn-secondary w-full" id="btnExportMasterFlat">Download Master DXF (Nesting Row)</button>
+                <button class="btn btn-ghost w-full" id="btnExportAllPanels">Download All 9 Individual Panel DXFs</button>
+                <button class="btn btn-ghost w-full" id="btnExportSvg">Download Master 1:1 mm SVG</button>
+              </div>
+              <div class="dwg-note mt-8">
+                <b>Need native binary <code>.dwg</code>?</b><br />
+                Browsers export open <code>.dxf</code> (accepted natively by AutoCAD, SolidWorks, Fusion 360, SheetCam, CypCut, RDWorks &amp; all laser/plasma CNC shops). To convert to <code>.dwg</code>, run the included <code>convert_to_dwg.ps1</code> script with the free ODA File Converter.
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">9 Cut Sheets (Per-Panel DXF)</div>
+              <div class="panel-table-wrap">
+                <table class="panel-table" id="panelTable">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Net Sheet Size</th>
+                      <th>Holes</th>
+                      <th>Wt</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Main 3D Viewport -->
+      <main class="viewport-area">
+        <div id="viewer3d" class="viewer-canvas"></div>
+
+        <!-- Live Metrics HUD -->
+        <div class="metrics-hud" id="metricsHud">
+          <div class="metric"><span class="m-label">Panels</span><b id="hudPanels">9</b></div>
+          <div class="metric"><span class="m-label">Thickness</span><b id="hudThick">3 mm</b></div>
+          <div class="metric"><span class="m-label">Holes</span><b id="hudHoles">—</b></div>
+          <div class="metric"><span class="m-label">Open Area</span><b id="hudOpen">—</b></div>
+          <div class="metric"><span class="m-label">Cut Length</span><b id="hudCutLen">—</b></div>
+          <div class="metric"><span class="m-label">Net Weight</span><b id="hudWeight">—</b></div>
+          <div class="metric badge-wrap"><span id="hudStatus" class="status-pill ok">CNC Ready</span></div>
+        </div>
+
+        <!-- Floating Bottom Controls -->
+        <div class="viewport-dock">
+          <div class="dock-fold">
+            <span class="dock-label">Fold Gates</span>
+            <input type="range" id="foldPct" min="0" max="100" step="1" value="0" />
+            <b id="val-foldPct">0%</b>
+          </div>
+          <div class="dock-divider"></div>
+          <div class="dock-views">
+            <button data-view="hero" class="active">Hero</button>
+            <button data-view="front">Front</button>
+            <button data-view="2d">2D CAD</button>
+            <button data-view="detail">Detail</button>
+            <button data-view="rear">Shadows</button>
+          </div>
+        </div>
+
+        <!-- Drag-Drop Overlay -->
+        <div class="drop-overlay" id="dropOverlay" hidden>
+          <div class="drop-overlay-box">
+            <h3>Drop Your Pattern Image</h3>
+            <p>Auto-generates continuous perforated halftone across all 3 gates</p>
+          </div>
+        </div>
+
+        <!-- Toast Feedback -->
+        <div class="toast" id="toast" hidden></div>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
