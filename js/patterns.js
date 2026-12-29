@@ -332,7 +332,7 @@ function drawElephant(ctx, x, y, scale) {
  * Darker pixels (value -> 0) mean LARGER punched holes (matches reference!).
  * Lighter pixels (value -> 255) mean SMALLER punched holes / solid metal.
  */
-export function buildPresetCanvas(presetId, widthPx, heightPx, seed = 42) {
+export function buildPresetCanvas(presetId, widthPx, heightPx, seed = 42, forcedScenario = null) {
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
   canvas.height = heightPx;
@@ -391,8 +391,10 @@ export function buildPresetCanvas(presetId, widthPx, heightPx, seed = 42) {
     const excluded = [];
     const isClear = (x, radius = 0.045) => excluded.every((z) => Math.abs(x - z.x) > z.r + radius);
 
-    // Choose placement layout: default (seed 42) or shuffled across 4 curated balanced compositions!
-    const scenario = isDefaultSeed ? 0 : Math.floor(rand() * 4);
+    // Choose placement layout: cycle deterministically when forcedScenario is given, or pick from 4 scenarios
+    const scenario = forcedScenario !== null && forcedScenario !== undefined
+      ? (Math.abs(Math.floor(forcedScenario)) % 4)
+      : (isDefaultSeed ? 0 : Math.floor(rand() * 4));
     const primarySpecies = isElephant ? 'elephant' : 'deer';
     const secondarySpecies = isElephant ? 'deer' : 'elephant';
 
@@ -749,7 +751,7 @@ export function generatePattern(layout, state, uploadedImage = null) {
   const useUploaded = state.sourceMode === 'image' && uploadedImage;
   const sourceCanvas = useUploaded
     ? buildImageCanvas(uploadedImage, srcW, srcH, state)
-    : buildPresetCanvas(state.preset, srcW, srcH, Number(state.seed) || 42);
+    : buildPresetCanvas(state.preset, srcW, srcH, Number(state.seed) || 42, state.scenario);
 
   const lumMap = sampleLuminanceMap(sourceCanvas);
 
