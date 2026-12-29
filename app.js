@@ -436,10 +436,13 @@ function bindEvents() {
     syncUiFromState();
     scheduleRebuild(true);
   });
-  $('btnShuffleSeed').addEventListener('click', () => {
+  const doShuffle = () => {
     state.seed = Math.floor(Math.random() * 9999) + 1;
     scheduleRebuild(true);
-  });
+    showToast(`Shuffled trees & animal placement (#${state.seed})`);
+  };
+  $('btnShuffleSeed').addEventListener('click', doShuffle);
+  $('btnDockShuffle').addEventListener('click', doShuffle);
 
   // Image upload & drag/drop
   $('btnBrowseImage').addEventListener('click', () => $('imageFileInput').click());
