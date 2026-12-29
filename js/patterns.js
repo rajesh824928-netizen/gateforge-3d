@@ -345,83 +345,183 @@ export function buildPresetCanvas(presetId, widthPx, heightPx, seed = 42) {
 
   if (presetId === 'forest_deer' || presetId === 'forest_elephant') {
     const isElephant = presetId === 'forest_elephant';
+    const isDefaultSeed = seed === 42;
 
-    // ═══ LAYER 1: DISTANT SOFT BACKGROUND TREES (PURE MEDIUM GREY -> Size 2 Medium Holes!) ═══
-    // Strictly placed AWAY from the hero animal clearing so trees & elephant NEVER merge!
+    // Helper: draw hero animal (supports mirroring via flipX = 1 or -1)
+    const placeAnimal = (species, xFrac, yFrac, scaleVal, flipX = 1) => {
+      ctx.save();
+      ctx.translate(widthPx * xFrac, heightPx * yFrac);
+      ctx.scale(flipX, 1);
+      if (species === 'elephant') {
+        drawElephant(ctx, 0, 0, scaleVal);
+      } else {
+        drawDeer(ctx, 0, 0, scaleVal);
+      }
+      ctx.restore();
+    };
+
+    // Helper: draw a sculptural hero tree anchored cleanly at anchorX
+    const placeHeroTree = (anchorX, leanDir, scale = 1, canopyY = 0.17, opacity = 1.0) => {
+      const topX = anchorX + leanDir * (0.025 + rand() * 0.032) * scale;
+      const midX = anchorX + leanDir * (0.008 + rand() * 0.015) * scale;
+      const trunkBotW = (opacity < 0.8 ? 15 : 28) * scale;
+      const trunkTopW = (opacity < 0.8 ? 6 : 10) * scale;
+      const splitY = (opacity < 0.8 ? 0.44 : 0.30) + rand() * 0.05;
+
+      drawBranch(ctx, widthPx * anchorX, heightPx * 1.02, widthPx * midX, heightPx * 0.64, widthPx * topX, heightPx * splitY, trunkBotW, trunkTopW, opacity);
+
+      if (opacity < 0.8) {
+        // Softer slender distant background tree (Size 2 Medium holes!)
+        drawFoliageCluster(ctx, widthPx * topX, heightPx * (splitY - 0.01), widthPx * (0.040 + rand() * 0.010) * scale, heightPx * (0.088 + rand() * 0.02), rand, 32, opacity);
+      } else {
+        // Full branching canopy strictly high up so animals underneath have clean sky headroom!
+        const b1End = topX - 0.048 * scale - rand() * 0.025;
+        const b2End = topX + 0.048 * scale + rand() * 0.025;
+        const bY = canopyY + 0.075 + rand() * 0.03;
+        drawBranch(ctx, widthPx * (anchorX + (topX - anchorX) * 0.55), heightPx * 0.50, widthPx * ((anchorX + b1End) * 0.5), heightPx * 0.35, widthPx * b1End, heightPx * bY, 13 * scale, 4.5, opacity);
+        drawBranch(ctx, widthPx * (anchorX + (topX - anchorX) * 0.60), heightPx * 0.47, widthPx * ((anchorX + b2End) * 0.5), heightPx * 0.33, widthPx * b2End, heightPx * (bY + 0.01), 13 * scale, 4.5, opacity);
+
+        drawFoliageCluster(ctx, widthPx * topX, heightPx * canopyY, widthPx * (0.082 + rand() * 0.022) * scale, heightPx * (0.082 + rand() * 0.014), rand, 85, opacity);
+        drawFoliageCluster(ctx, widthPx * b1End, heightPx * (canopyY + 0.035), widthPx * (0.052 + rand() * 0.014) * scale, heightPx * (0.062 + rand() * 0.012), rand, 50, opacity);
+        drawFoliageCluster(ctx, widthPx * b2End, heightPx * (canopyY + 0.04), widthPx * (0.050 + rand() * 0.014) * scale, heightPx * (0.060 + rand() * 0.012), rand, 46, opacity);
+      }
+    };
+
+    // Exclusion zones so background trees NEVER touch hero trees or animals!
+    const excluded = [];
+    const isClear = (x, radius = 0.045) => excluded.every((z) => Math.abs(x - z.x) > z.r + radius);
+
+    // Choose placement layout: default (seed 42) or shuffled across 4 curated balanced compositions!
+    const scenario = isDefaultSeed ? 0 : Math.floor(rand() * 4);
+    const primarySpecies = isElephant ? 'elephant' : 'deer';
+    const secondarySpecies = isElephant ? 'deer' : 'elephant';
+
+    // ─── GATE 1 (x: 0.00 → 0.16): Always keep a sculptural tree anchored cleanly inside Gate 1 ───
+    const g1TreeX = isDefaultSeed ? 0.056 : 0.040 + rand() * 0.050;
+    const g1Lean = isDefaultSeed ? 1 : (g1TreeX < 0.065 ? 1 : -1);
+    placeHeroTree(g1TreeX, g1Lean, 0.78, isDefaultSeed ? 0.22 : 0.18 + rand() * 0.05, 1.0);
+    excluded.push({ x: g1TreeX, r: 0.048 });
+
+    // ─── GATE 2 (0.20 → 0.58) & GATE 3 (0.62 → 1.00): Dynamic hero animal & tree placement! ───
+    const heroScale = primarySpecies === 'elephant'
+      ? (heightPx / (isDefaultSeed ? 305 : 290 + rand() * 30))
+      : (heightPx / (isDefaultSeed ? 285 : 270 + rand() * 30));
+
+    if (scenario === 0) {
+      // Hero animal on Gate 2 Left facing RIGHT; hero tree on Gate 2 Right; Gate 3 hero tree centered
+      const animalX = isDefaultSeed ? 0.305 : 0.295 + rand() * 0.025;
+      placeAnimal(primarySpecies, animalX, primarySpecies === 'elephant' ? 0.81 : 0.84, heroScale, 1);
+      excluded.push({ x: animalX + 0.015, r: 0.125 });
+
+      const g2TreeX = isDefaultSeed ? 0.502 : 0.490 + rand() * 0.032;
+      placeHeroTree(g2TreeX, -1, 1.0, 0.155 + rand() * 0.02, 1.0);
+      excluded.push({ x: g2TreeX, r: 0.055 });
+
+      const g3TreeX = isDefaultSeed ? 0.812 : 0.770 + rand() * 0.085;
+      placeHeroTree(g3TreeX, rand() > 0.5 ? 1 : -1, 0.96, 0.175 + rand() * 0.02, 1.0);
+      excluded.push({ x: g3TreeX, r: 0.055 });
+
+      // Optional smaller companion animal in Gate 3 on shuffled seeds!
+      if (!isDefaultSeed && rand() > 0.45) {
+        const compX = g3TreeX > 0.81 ? 0.695 : 0.915;
+        const compFlip = g3TreeX > 0.81 ? 1 : -1;
+        placeAnimal(secondarySpecies, compX, 0.86, heightPx / 390, compFlip);
+        excluded.push({ x: compX, r: 0.075 });
+      }
+    } else if (scenario === 1) {
+      // Mirrored Gate 2: Hero tree on Gate 2 LEFT; Hero animal on Gate 2 RIGHT facing LEFT!
+      const g2TreeX = 0.268 + rand() * 0.026;
+      placeHeroTree(g2TreeX, 1, 1.0, 0.16 + rand() * 0.02, 1.0);
+      excluded.push({ x: g2TreeX, r: 0.055 });
+
+      const animalX = 0.468 + rand() * 0.022;
+      placeAnimal(primarySpecies, animalX, primarySpecies === 'elephant' ? 0.81 : 0.84, heroScale, -1);
+      excluded.push({ x: animalX - 0.015, r: 0.125 });
+
+      const g3TreeX = 0.760 + rand() * 0.10;
+      placeHeroTree(g3TreeX, rand() > 0.5 ? 1 : -1, 0.98, 0.17 + rand() * 0.025, 1.0);
+      excluded.push({ x: g3TreeX, r: 0.055 });
+
+      if (rand() > 0.5) {
+        const compX = g3TreeX > 0.80 ? 0.695 : 0.910;
+        placeAnimal(primarySpecies === 'elephant' ? 'elephant' : 'deer', compX, 0.86, heightPx / 420, g3TreeX > 0.80 ? 1 : -1);
+        excluded.push({ x: compX, r: 0.075 });
+      }
+    } else if (scenario === 2) {
+      // Hero animal in GATE 3 LEFT facing right; Gate 2 gets majestic wide twin-tree grove!
+      const g2LeftX = 0.295 + rand() * 0.025;
+      const g2RightX = 0.485 + rand() * 0.025;
+      placeHeroTree(g2LeftX, 1, 0.94, 0.16 + rand() * 0.02, 1.0);
+      placeHeroTree(g2RightX, -1, 0.98, 0.17 + rand() * 0.025, 1.0);
+      excluded.push({ x: g2LeftX, r: 0.055 }, { x: g2RightX, r: 0.055 });
+
+      const animalX = 0.725 + rand() * 0.022;
+      placeAnimal(primarySpecies, animalX, primarySpecies === 'elephant' ? 0.81 : 0.84, heroScale, 1);
+      excluded.push({ x: animalX + 0.015, r: 0.125 });
+
+      const g3TreeX = 0.905 + rand() * 0.025;
+      placeHeroTree(g3TreeX, -1, 0.96, 0.165 + rand() * 0.02, 1.0);
+      excluded.push({ x: g3TreeX, r: 0.055 });
+
+      // Optional companion deer/calf in Gate 2 wide clearing!
+      if (rand() > 0.4) {
+        const compX = 0.392;
+        placeAnimal(secondarySpecies, compX, 0.85, heightPx / 365, rand() > 0.5 ? 1 : -1);
+        excluded.push({ x: compX, r: 0.07 });
+      }
+    } else {
+      // Hero animal in GATE 3 RIGHT facing LEFT; Hero tree on Gate 3 Left; Gate 2 balanced single grove + optional calf!
+      const g2TreeX = 0.390 + (rand() - 0.5) * 0.08;
+      placeHeroTree(g2TreeX, rand() > 0.5 ? 1 : -1, 1.05, 0.16 + rand() * 0.02, 1.0);
+      excluded.push({ x: g2TreeX, r: 0.06 });
+
+      if (rand() > 0.35) {
+        const compX = g2TreeX > 0.39 ? 0.270 : 0.510;
+        placeAnimal(secondarySpecies, compX, 0.85, heightPx / 350, g2TreeX > 0.39 ? 1 : -1);
+        excluded.push({ x: compX, r: 0.08 });
+      }
+
+      const g3TreeX = 0.695 + rand() * 0.022;
+      placeHeroTree(g3TreeX, 1, 0.95, 0.165 + rand() * 0.02, 1.0);
+      excluded.push({ x: g3TreeX, r: 0.055 });
+
+      const animalX = 0.880 + rand() * 0.020;
+      placeAnimal(primarySpecies, animalX, primarySpecies === 'elephant' ? 0.81 : 0.84, heroScale, -1);
+      excluded.push({ x: animalX - 0.015, r: 0.125 });
+    }
+
+    // ═══ LAYER 1: DISTANT SOFT BACKGROUND TREES (Size 2 Medium Holes) ═══
+    // Automatically placed strictly in verified clear gaps outside all hero exclusion zones!
+    const bgCandidates = isDefaultSeed
+      ? [0.142, 0.560, 0.665, 0.948]
+      : [0.135, 0.232, 0.340, 0.450, 0.558, 0.665, 0.770, 0.865, 0.948].sort(() => rand() - 0.5);
+
     ctx.save();
-    ctx.fillStyle = '#808080';
-    // Distant subtle tree tucked behind Gate 1 right edge (separated from Hero Tree 1)
-    drawBranch(ctx, widthPx * 0.142, heightPx * 1.02, widthPx * 0.138, heightPx * 0.72, widthPx * 0.130, heightPx * 0.44, 15, 6, 0.50);
-    drawFoliageCluster(ctx, widthPx * 0.130, heightPx * 0.44, widthPx * 0.044, heightPx * 0.095, rand, 32, 0.50);
-
-    // Distant subtle tree tucked behind Gate 2 FAR RIGHT edge (cleanly separated from Elephant!)
-    if (isElephant) {
-      drawBranch(ctx, widthPx * 0.560, heightPx * 1.02, widthPx * 0.556, heightPx * 0.74, widthPx * 0.552, heightPx * 0.48, 15, 6, 0.50);
-      drawFoliageCluster(ctx, widthPx * 0.550, heightPx * 0.48, widthPx * 0.042, heightPx * 0.095, rand, 30, 0.50);
-    } else {
-      // For Deer preset, keep classic secondary background tree on left clearing
-      drawBranch(ctx, widthPx * 0.232, heightPx * 1.02, widthPx * 0.242, heightPx * 0.74, widthPx * 0.254, heightPx * 0.48, 15, 6, 0.48);
-      drawFoliageCluster(ctx, widthPx * 0.248, heightPx * 0.46, widthPx * 0.046, heightPx * 0.10, rand, 34, 0.48);
+    let placedBg = 0;
+    const maxBg = isDefaultSeed ? 4 : 3 + Math.floor(rand() * 2);
+    for (const bx of bgCandidates) {
+      if (placedBg >= maxBg) break;
+      // Don't place background trees inside concrete piers (0.164-0.200 or 0.582-0.618)
+      if ((bx > 0.155 && bx < 0.212) || (bx > 0.572 && bx < 0.630)) continue;
+      if (!isClear(bx, 0.042)) continue;
+      placeHeroTree(bx, rand() > 0.5 ? 1 : -1, 0.88 + rand() * 0.22, 0.44, 0.50);
+      excluded.push({ x: bx, r: 0.045 });
+      placedBg++;
     }
-
-    // Distant subtle trees flanking Gate 3's Hero Tree (left & right corners — clean spacing!)
-    drawBranch(ctx, widthPx * 0.665, heightPx * 1.02, widthPx * 0.668, heightPx * 0.72, widthPx * 0.672, heightPx * 0.44, 16, 6, 0.50);
-    drawFoliageCluster(ctx, widthPx * 0.672, heightPx * 0.44, widthPx * 0.046, heightPx * 0.10, rand, 36, 0.50);
-
-    drawBranch(ctx, widthPx * 0.948, heightPx * 1.02, widthPx * 0.944, heightPx * 0.74, widthPx * 0.940, heightPx * 0.50, 14, 6, 0.48);
-    drawFoliageCluster(ctx, widthPx * 0.940, heightPx * 0.49, widthPx * 0.042, heightPx * 0.09, rand, 30, 0.48);
     ctx.restore();
-
-    // ═══ LAYER 2: HERO FOREGROUND TREES & ANIMAL (PURE BLACK -> Size 3 Large Holes!) ═══
-    // ─── GATE 1 ZONE (x: 0.00 → 0.16): Clean sculptural tree on left ───
-    drawBranch(ctx, widthPx * 0.052, heightPx * 1.02, widthPx * 0.058, heightPx * 0.66, widthPx * 0.068, heightPx * 0.34, 22, 8);
-    drawBranch(ctx, widthPx * 0.058, heightPx * 0.60, widthPx * 0.032, heightPx * 0.46, widthPx * 0.018, heightPx * 0.30, 10, 4);
-    drawBranch(ctx, widthPx * 0.062, heightPx * 0.56, widthPx * 0.088, heightPx * 0.44, widthPx * 0.112, heightPx * 0.30, 10, 4);
-    drawFoliageCluster(ctx, widthPx * 0.062, heightPx * 0.22, widthPx * 0.068, heightPx * 0.105, rand, 72, 1.0);
-    drawFoliageCluster(ctx, widthPx * 0.025, heightPx * 0.30, widthPx * 0.036, heightPx * 0.065, rand, 36, 1.0);
-
-    // ─── GATE 2 ZONE (x: 0.20 → 0.58): WIDE SEPARATION between Hero Elephant & Hero Tree! ───
-    if (isElephant) {
-      // Hero Tree cleanly on RIGHT side of Gate 2 (x = 0.495) with HIGH canopy leaving open sky above elephant!
-      drawBranch(ctx, widthPx * 0.502, heightPx * 1.02, widthPx * 0.492, heightPx * 0.62, widthPx * 0.455, heightPx * 0.28, 30, 10);
-      drawBranch(ctx, widthPx * 0.486, heightPx * 0.54, widthPx * 0.515, heightPx * 0.38, widthPx * 0.542, heightPx * 0.24, 13, 5);
-      drawBranch(ctx, widthPx * 0.472, heightPx * 0.42, widthPx * 0.415, heightPx * 0.28, widthPx * 0.355, heightPx * 0.20, 12, 4);
-      // High floating canopy strictly ABOVE y=0.28 so elephant below has HUGE clean solid red headroom!
-      drawFoliageCluster(ctx, widthPx * 0.460, heightPx * 0.155, widthPx * 0.102, heightPx * 0.088, rand, 95, 1.0);
-      drawFoliageCluster(ctx, widthPx * 0.360, heightPx * 0.185, widthPx * 0.065, heightPx * 0.068, rand, 58, 1.0);
-      drawFoliageCluster(ctx, widthPx * 0.535, heightPx * 0.20, widthPx * 0.052, heightPx * 0.062, rand, 45, 1.0);
-
-      // HERO ELEPHANT standing cleanly alone in the wide open clearing (tail x=0.217 → trunk x=0.441, head y=0.42 → feet y=0.93)!
-      // Zero trees, branches, or bushes touching or crossing behind the elephant; 10+ clear hole rows above head & right of trunk!
-      drawElephant(ctx, widthPx * 0.305, heightPx * 0.81, heightPx / 305);
-    } else {
-      const t2x = widthPx * 0.492;
-      drawBranch(ctx, t2x, heightPx * 1.02, widthPx * 0.475, heightPx * 0.62, widthPx * 0.41, heightPx * 0.30, 32, 11);
-      drawBranch(ctx, widthPx * 0.465, heightPx * 0.56, widthPx * 0.505, heightPx * 0.40, widthPx * 0.555, heightPx * 0.26, 15, 6);
-      drawBranch(ctx, widthPx * 0.44, heightPx * 0.42, widthPx * 0.36, heightPx * 0.29, widthPx * 0.285, heightPx * 0.22, 14, 5);
-      drawFoliageCluster(ctx, widthPx * 0.415, heightPx * 0.165, widthPx * 0.11, heightPx * 0.095, rand, 95, 1.0);
-      drawFoliageCluster(ctx, widthPx * 0.305, heightPx * 0.205, widthPx * 0.072, heightPx * 0.072, rand, 60, 1.0);
-      drawFoliageCluster(ctx, widthPx * 0.525, heightPx * 0.205, widthPx * 0.065, heightPx * 0.072, rand, 55, 1.0);
-
-      drawDeer(ctx, widthPx * 0.340, heightPx * 0.84, heightPx / 285);
-    }
-
-    // ─── GATE 3 ZONE (x: 0.62 → 1.00): Tall spreading sculptural tree centered cleanly ───
-    const t3x = widthPx * 0.812;
-    drawBranch(ctx, t3x, heightPx * 1.02, widthPx * 0.818, heightPx * 0.64, widthPx * 0.805, heightPx * 0.30, 30, 10);
-    drawBranch(ctx, widthPx * 0.812, heightPx * 0.58, widthPx * 0.762, heightPx * 0.42, widthPx * 0.715, heightPx * 0.26, 14, 5);
-    drawBranch(ctx, widthPx * 0.812, heightPx * 0.54, widthPx * 0.862, heightPx * 0.39, widthPx * 0.905, heightPx * 0.26, 14, 5);
-    drawFoliageCluster(ctx, widthPx * 0.805, heightPx * 0.18, widthPx * 0.095, heightPx * 0.095, rand, 88, 1.0);
-    drawFoliageCluster(ctx, widthPx * 0.728, heightPx * 0.25, widthPx * 0.058, heightPx * 0.072, rand, 48, 1.0);
-    drawFoliageCluster(ctx, widthPx * 0.888, heightPx * 0.25, widthPx * 0.058, heightPx * 0.072, rand, 48, 1.0);
   } else if (presetId === 'tropical_palms') {
-    const palms = [
-      { bx: 0.10, tx: 0.14, ty: 0.26, r: 0.12 },
-      { bx: 0.36, tx: 0.32, ty: 0.22, r: 0.15 },
-      { bx: 0.56, tx: 0.50, ty: 0.30, r: 0.13 },
-      { bx: 0.76, tx: 0.78, ty: 0.20, r: 0.15 },
-      { bx: 0.92, tx: 0.88, ty: 0.34, r: 0.12 },
-    ];
+    const count = 4 + Math.floor(rand() * 2);
+    const palms = [];
+    for (let i = 0; i < count; i++) {
+      const bx = (i + 0.35 + rand() * 0.35) / count;
+      if ((bx > 0.155 && bx < 0.21) || (bx > 0.575 && bx < 0.625)) continue;
+      palms.push({
+        bx,
+        tx: bx + (rand() - 0.5) * 0.09,
+        ty: 0.19 + rand() * 0.16,
+        r: 0.11 + rand() * 0.05,
+      });
+    }
     for (const p of palms) {
       drawBranch(ctx, p.bx * widthPx, heightPx * 1.02, ((p.bx + p.tx) * 0.5 + (rand() - 0.5) * 0.04) * widthPx, heightPx * 0.62, p.tx * widthPx, p.ty * heightPx, 22, 8);
       for (let f = 0; f < 9; f++) {
