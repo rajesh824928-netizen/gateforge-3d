@@ -1,10 +1,10 @@
 // Main Application Orchestrator for GateForge 3D — Parametric 3-Gate Metal Viewer & CNC Studio
 
-import { ftInToMm, formatDim, formatFtIn, MATERIALS } from './js/units.js';
-import { computeGateLayout } from './js/gateLayout.js';
-import { PRESETS, generatePattern, parseIdeaPrompt } from './js/patterns.js';
-import { GateViewer3D } from './js/viewer3d.js';
-import { generatePanelDxf, generateMasterDxf, generateMasterSvg, triggerDownload } from './js/dxfExport.js';
+import { ftInToMm, formatDim, formatFtIn, MATERIALS } from './js/units.js?v=5';
+import { computeGateLayout } from './js/gateLayout.js?v=5';
+import { PRESETS, generatePattern, parseIdeaPrompt } from './js/patterns.js?v=5';
+import { GateViewer3D } from './js/viewer3d.js?v=5';
+import { generatePanelDxf, generateMasterDxf, generateMasterSvg, triggerDownload } from './js/dxfExport.js?v=5';
 
 const DEFAULT_STATE = {
   // Display unit mode
@@ -59,6 +59,7 @@ const DEFAULT_STATE = {
   sourceMode: 'preset',
   preset: 'forest_elephant',
   seed: 42,
+  scenario: 0,
   mappingMode: 'continuous',
   invert: false,
   holeShape: 'circle',
@@ -436,10 +437,17 @@ function bindEvents() {
     syncUiFromState();
     scheduleRebuild(true);
   });
+  const scenarioNames = [
+    'G2 Left → | Tree G2 Right',
+    'G2 Right ← | Tree G2 Left',
+    'G3 Left → | Twin Trees G2',
+    'G3 Right ← | Grove G2',
+  ];
   const doShuffle = () => {
-    state.seed = Math.floor(Math.random() * 9999) + 1;
+    state.scenario = ((Number(state.scenario) || 0) + 1) % 4;
+    state.seed = Math.floor(Math.random() * 9999) + 100; // never hits default seed 42
     scheduleRebuild(true);
-    showToast(`Shuffled trees & animal placement (#${state.seed})`);
+    showToast(`Layout ${state.scenario + 1}/4: ${scenarioNames[state.scenario]} (#${state.seed})`);
   };
   $('btnShuffleSeed').addEventListener('click', doShuffle);
   $('btnDockShuffle').addEventListener('click', doShuffle);
